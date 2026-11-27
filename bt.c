@@ -155,10 +155,10 @@ BT_DEF void bt_run(bt_string cmd);
 			}                                \
 		} while (0)
 
-#	define BT_FIRST(...) _BT_FIRST(__VA_ARGS__, 0)
-#	define _BT_FIRST(x, ...) x
-#	define BT_REST(...) _BT_REST(__VA_ARGS__, 0)
-#	define _BT_REST(x, ...) __VA_ARGS__
+#	define BT_FIRST(...) BT__FIRST(__VA_ARGS__, 0)
+#	define BT__FIRST(x, ...) x
+#	define BT_REST(...) BT__REST(__VA_ARGS__, 0)
+#	define BT__REST(x, ...) __VA_ARGS__
 
 #	define BT_ARGS_ARRAY(type, ...) \
 		(type const[])                 \
@@ -216,10 +216,10 @@ BT_DEF void bt_run(bt_string cmd);
 		{                                                                        \
 			if (bt_needs_recompile(                                                \
 							(BT_FIRST(__VA_ARGS__))[0],                                    \
-							BT_ARGS_ARRAY_COUNTOF(const char*, _bt_file(), __FILE__,       \
+							BT_ARGS_ARRAY_COUNTOF(const char*, bt__file(), __FILE__,       \
 																		BT_REST(__VA_ARGS__)) -                  \
 									1,                                                         \
-							BT_ARGS_ARRAY(const char*, _bt_file(), __FILE__,               \
+							BT_ARGS_ARRAY(const char*, bt__file(), __FILE__,               \
 														BT_REST(__VA_ARGS__))))                          \
 			{                                                                      \
 				BT_ERUNF(BT_CC " -ggdb -o %s %s", (BT_FIRST(__VA_ARGS__))[0],        \
@@ -230,7 +230,7 @@ BT_DEF void bt_run(bt_string cmd);
 			}                                                                      \
 		} while (0)
 
-BT_DEF const char* _bt_file(void)
+BT_DEF const char* bt__file(void)
 {
 	return __FILE__;
 }
