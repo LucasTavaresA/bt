@@ -135,6 +135,20 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 #		endif
 #	endif
 
+#	ifndef BT_CDEBUG
+#		if defined(_MSC_VER) && !defined(__clang__)
+#			define BT_CDEBUG "/Zi"
+#		else
+#			define BT_CDEBUG "-ggdb"
+#		endif
+#	endif
+
+#	if defined(_MSC_VER) && !defined(__clang__)
+#		define BT__COUTPUT "/Fe"
+#	else
+#		define BT__COUTPUT "-o "
+#	endif
+
 #	ifndef BT_STDOUT
 #		define BT_STDOUT stdout
 #	endif
@@ -377,8 +391,9 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 	}
 
 	bt__xsystemf(file, line, func,
-							 BT_CC " " BT_CFLAGS " " BT_CWARNINGS " -ggdb -o %s %s", argv[0],
-							 file);
+							 BT_CC " " BT_CFLAGS " " BT_CWARNINGS " " BT_CDEBUG
+										 " " BT__COUTPUT "%s %s",
+							 argv[0], file);
 	BT_EXECV(argv[0], argv);
 	BT_HALT(BT_EXIT_OSERR, "%s:%d: %s: failed to run the rebuilt executable: %s",
 					file, line, func, BT_STRERROR(BT_ERRNO));
