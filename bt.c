@@ -376,7 +376,9 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 		return;
 	}
 
-	bt__xsystemf(file, line, func, BT_CC " -ggdb -o %s %s", argv[0], file);
+	bt__xsystemf(file, line, func,
+							 BT_CC " " BT_CFLAGS " " BT_CWARNINGS " -ggdb -o %s %s", argv[0],
+							 file);
 	BT_EXECV(argv[0], argv);
 	BT_HALT(BT_EXIT_OSERR, "%s:%d: %s: failed to run the rebuilt executable: %s",
 					file, line, func, BT_STRERROR(BT_ERRNO));
