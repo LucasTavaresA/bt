@@ -36,11 +36,12 @@
 #	endif
 #endif
 
-/// just a immutable string
+/// convenience alias
 typedef const char* const bt_string;
 
-/// given an output and the inputs, checks if output needs to recompile.
-/// halts if the stat() of any files fails, https://pubs.opengroup.org/onlinepubs/009696799/functions/stat.html.
+/// given an output and the inputs, checks if output needs to be recompiled.
+/// returns true if output does not exist or any input is newer than it.
+/// halts if the stat() of any of the files fails.
 /// bt_needs_recompile(output, inputs_count, inputs)
 #define bt_needs_recompile(...) \
 	bt__needs_recompile(__FILE__, __LINE__, __func__, __VA_ARGS__)
@@ -50,17 +51,18 @@ typedef const char* const bt_string;
 BT_DEF int bt_system(bt_string cmd);
 
 /// creates a stack buffer, formats using vsnprintf() then runs with bt_system().
-/// halts if BT_BUFSIZE is too small.
+/// halts if vsnprintf() fails or BT_BUFSIZE is too small.
 /// returns system() status.
 /// bt_systemf(fmt, ...)
 #define bt_systemf(...) bt__systemf(__FILE__, __LINE__, __func__, __VA_ARGS__)
 
 /// prints then runs a command with system().
 /// halts if system() fails or on non-zero exit status.
+/// bt_xsystem(cmd)
 #define bt_xsystem(cmd) bt__xsystem(__FILE__, __LINE__, __func__, cmd)
 
 /// creates a stack buffer, formats using vsnprintf() then runs with bt_xsystem().
-/// halts if BT_BUFSIZE is too small.
+/// halts if vsnprintf() fails or BT_BUFSIZE is too small.
 /// halts if system() fails or on non-zero exit status.
 /// bt_xsystemf(fmt, ...)
 #define bt_xsystemf(...) bt__xsystemf(__FILE__, __LINE__, __func__, __VA_ARGS__)
@@ -70,7 +72,8 @@ BT_DEF int bt_system(bt_string cmd);
 #define BT_REST(...) BT__REST(__VA_ARGS__, 0)
 #define BT__REST(x, ...) __VA_ARGS__
 
-/// rebuilds the file calling it, bt.c and all the changed inputs.
+/// recompiles the caller file into argv[0] if it, bt.c or any of the inputs is newer, then execv() itself to it.
+/// halts if the stat() of any of the files fails, compilation fails or execv() fails.
 /// bt_rebuild_urself(argv, ...)
 #define bt_rebuild_urself(...)                                            \
 	bt__rebuild_urself(__FILE__, __LINE__, __func__, BT_FIRST(__VA_ARGS__), \
@@ -219,13 +222,13 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 #	endif
 
 // clang-format off
-#define BT_EXIT_OK           0
-#define BT_EXIT_USAGE        64   /* command line usage error */
-#define BT_EXIT_NOINPUT      66   /* cannot open input */
-#define BT_EXIT_SOFTWARE     70   /* internal software error */
-#define BT_EXIT_OSERR        71   /* system error (e.g., can't fork) */
-#define BT_EXIT_IOERR        74   /* input/output error */
-#define BT_EXIT_CONFIG       78   /* configuration error */
+#	define BT_EXIT_OK           0
+#	define BT_EXIT_USAGE        64   // command line usage error
+#	define BT_EXIT_NOINPUT      66   // cannot open input
+#	define BT_EXIT_SOFTWARE     70   // internal software error
+#	define BT_EXIT_OSERR        71   // system error (e.g., can't fork)
+#	define BT_EXIT_IOERR        74   // input/output error
+#	define BT_EXIT_CONFIG       78   // configuration error
 // clang-format on
 
 #	ifndef BT_FPRINTF
@@ -263,13 +266,6 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 			}                                \
 		} while (0)
 
-#	define BT_COUNTOF(x) (sizeof(x) / sizeof(*(x)))
-
-/// BT_PARAM_STR_ARRAY(input, ...)
-#	define BT_PARAM_STR_ARRAY(...)                     \
-		BT_COUNTOF(((const char* const[]){__VA_ARGS__})), \
-				((const char* const[]){__VA_ARGS__})
-
 BT_DEF bool bt__needs_recompile(bt_string file,
 																const int line,
 																bt_string func,
@@ -287,7 +283,7 @@ BT_DEF bool bt__needs_recompile(bt_string file,
 			return true;
 		}
 
-		BT_HALT(BT_EXIT_IOERR, "%s:%d: %s: could not stat(%s): %s!", file, line,
+		BT_HALT(BT_EXIT_IOERR, "%s:%d: %s: could not stat(%s): %s", file, line,
 						func, output, BT_STRERROR(BT_ERRNO));
 	}
 
@@ -297,7 +293,7 @@ BT_DEF bool bt__needs_recompile(bt_string file,
 	{
 		if (BT_STAT(inputs[i], &st) < 0)
 		{
-			BT_HALT(BT_EXIT_NOINPUT, "%s:%d: %s: could not stat(%s): %s!", file, line,
+			BT_HALT(BT_EXIT_NOINPUT, "%s:%d: %s: could not stat(%s): %s", file, line,
 							func, inputs[i], BT_STRERROR(BT_ERRNO));
 		}
 
@@ -305,7 +301,7 @@ BT_DEF bool bt__needs_recompile(bt_string file,
 
 		if (input_time > output_time)
 		{
-			// a input is newer than the output
+			// an input is newer than the output
 			return true;
 		}
 	}
@@ -321,10 +317,10 @@ BT_DEF int bt_system(bt_string cmd)
 }
 
 /// halts if vsnprintf() fails or BT_BUFSIZE is too small.
-BT_DEF void bt__xvsnprintf(char* cmd,
-													 bt_string file,
+static void bt__xvsnprintf(bt_string file,
 													 const int line,
 													 bt_string func,
+													 char* cmd,
 													 bt_string fmt,
 													 va_list args)
 {
@@ -332,14 +328,14 @@ BT_DEF void bt__xvsnprintf(char* cmd,
 
 	if (needed < 0)
 	{
-		BT_HALT(BT_EXIT_SOFTWARE, "%s:%d: %s: could not format '%s'!", file, line,
+		BT_HALT(BT_EXIT_SOFTWARE, "%s:%d: %s: could not format '%s'", file, line,
 						func, fmt);
 	}
 	else if ((size_t)needed >= BT_BUFSIZE)
 	{
 		BT_HALT(
 				BT_EXIT_CONFIG,
-				"%s:%d: %s: '%s...' needs %lu bytes but BT_BUFSIZE is %lu, increase BT_BUFSIZE!",
+				"%s:%d: %s: '%s...' needs %lu bytes but BT_BUFSIZE is %lu, increase BT_BUFSIZE",
 				file, line, func, cmd, (unsigned long)needed + 1,
 				(unsigned long)BT_BUFSIZE);
 	}
@@ -354,7 +350,7 @@ BT_DEF int bt__systemf(bt_string file,
 	char cmd[BT_BUFSIZE];
 	va_list args;
 	va_start(args, fmt);
-	bt__xvsnprintf(cmd, file, line, func, fmt, args);
+	bt__xvsnprintf(file, line, func, cmd, fmt, args);
 	va_end(args);
 	return bt_system(cmd);
 }
@@ -366,7 +362,6 @@ BT_DEF void bt__xsystem(bt_string file,
 {
 	int status = bt_system(cmd);
 
-	// https://pubs.opengroup.org/onlinepubs/9799919799/
 	if (status == -1)
 	{
 		BT_HALT(BT_EXIT_OSERR, "%s:%d: %s: failed to run command '%s': %s", file,
@@ -388,12 +383,11 @@ BT_DEF void bt__xsystemf(bt_string file,
 	char cmd[BT_BUFSIZE];
 	va_list args;
 	va_start(args, fmt);
-	bt__xvsnprintf(cmd, file, line, func, fmt, args);
+	bt__xvsnprintf(file, line, func, cmd, fmt, args);
 	va_end(args);
 	bt__xsystem(file, line, func, cmd);
 }
 
-/// inputs must be terminated by a null pointer.
 BT_DEF void bt__rebuild_urself(bt_string file,
 															 const int line,
 															 bt_string func,
@@ -419,8 +413,9 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 										 " " BT__COUTPUT "%s %s",
 							 argv[0], file);
 	BT_EXECV(argv[0], argv);
-	BT_HALT(BT_EXIT_OSERR, "%s:%d: %s: failed to run the rebuilt executable: %s",
-					file, line, func, BT_STRERROR(BT_ERRNO));
+	BT_HALT(BT_EXIT_OSERR,
+					"%s:%d: %s: failed to run the rebuilt executable '%s': %s", file,
+					line, func, argv[0], BT_STRERROR(BT_ERRNO));
 }
 #endif	// BT_IMPLEMENTATION
 // Licensed under the LGPL3 or later versions of the LGPL license.
