@@ -47,16 +47,38 @@ BT_DEF int bt_system(bt_string cmd);
 /// creates a stack buffer, formats using vsnprintf() then runs with bt_system().
 /// halts if BT_BUFSIZE is too small.
 /// returns system() status.
-BT_DEF BT_PRINTF_FMT(1, 2) int bt_systemf(bt_string fmt, ...);
+/// bt_systemf(fmt, ...)
+#define bt_systemf(...) bt__systemf(__FILE__, __LINE__, __func__, __VA_ARGS__)
 
 /// prints then runs a command with system().
 /// halts if system() fails or on non-zero exit status.
-BT_DEF void bt_xsystem(bt_string cmd);
+#define bt_xsystem(cmd) bt__xsystem(__FILE__, __LINE__, __func__, cmd)
 
 /// creates a stack buffer, formats using vsnprintf() then runs with bt_xsystem().
 /// halts if BT_BUFSIZE is too small.
 /// halts if system() fails or on non-zero exit status.
-BT_DEF BT_PRINTF_FMT(1, 2) void bt_xsystemf(bt_string fmt, ...);
+/// bt_xsystemf(fmt, ...)
+#define bt_xsystemf(...) bt__xsystemf(__FILE__, __LINE__, __func__, __VA_ARGS__)
+
+/// use bt_systemf() instead.
+BT_DEF BT_PRINTF_FMT(4, 5) int bt__systemf(bt_string file,
+																					 const int line,
+																					 bt_string func,
+																					 bt_string fmt,
+																					 ...);
+
+/// use bt_xsystem() instead.
+BT_DEF void bt__xsystem(bt_string file,
+												const int line,
+												bt_string func,
+												bt_string cmd);
+
+/// use bt_xsystemf() instead.
+BT_DEF BT_PRINTF_FMT(4, 5) void bt__xsystemf(bt_string file,
+																						 const int line,
+																						 bt_string func,
+																						 bt_string fmt,
+																						 ...);
 
 #ifdef BT_IMPLEMENTATION
 
@@ -277,46 +299,77 @@ BT_DEF int bt_system(bt_string cmd)
 	return BT_SYSTEM(cmd);
 }
 
-BT_DEF void bt_xsystem(bt_string cmd)
+/// halts if vsnprintf() fails or BT_BUFSIZE is too small.
+BT_DEF void bt__xvsnprintf(char* cmd,
+													 bt_string file,
+													 const int line,
+													 bt_string func,
+													 bt_string fmt,
+													 va_list args)
+{
+	int needed = BT_VSNPRINTF(cmd, BT_BUFSIZE, fmt, args);
+
+	if (needed < 0)
+	{
+		BT_HALT(BT_EXIT_SOFTWARE, "%s:%d: %s: could not format '%s'!", file, line,
+						func, fmt);
+	}
+	else if ((size_t)needed >= BT_BUFSIZE)
+	{
+		BT_HALT(
+				BT_EXIT_CONFIG,
+				"%s:%d: %s: '%s...' needs %lu bytes but BT_BUFSIZE is %lu, increase BT_BUFSIZE!",
+				file, line, func, cmd, (unsigned long)needed + 1,
+				(unsigned long)BT_BUFSIZE);
+	}
+}
+
+BT_DEF int bt__systemf(bt_string file,
+											 const int line,
+											 bt_string func,
+											 bt_string fmt,
+											 ...)
+{
+	char cmd[BT_BUFSIZE];
+	va_list args;
+	va_start(args, fmt);
+	bt__xvsnprintf(cmd, file, line, func, fmt, args);
+	va_end(args);
+	return bt_system(cmd);
+}
+
+BT_DEF void bt__xsystem(bt_string file,
+												const int line,
+												bt_string func,
+												bt_string cmd)
 {
 	int status = bt_system(cmd);
 
 	// https://pubs.opengroup.org/onlinepubs/9799919799/
 	if (status == -1)
 	{
-		BT_HALT(BT_EXIT_OSERR, "failed to run command '%s': %s", cmd,
-						BT_STRERROR(BT_ERRNO));
+		BT_HALT(BT_EXIT_OSERR, "%s:%d: %s: failed to run command '%s': %s", file,
+						line, func, cmd, BT_STRERROR(BT_ERRNO));
 	}
 	else if (status != 0)
 	{
-		BT_HALT(BT_SYSTEM_EXIT_CODE(status), "command '%s' failed", cmd);
+		BT_HALT(BT_SYSTEM_EXIT_CODE(status), "%s:%d: %s: command '%s' failed", file,
+						line, func, cmd);
 	}
 }
 
-BT_DEF void bt_xsystemf(bt_string fmt, ...)
+BT_DEF void bt__xsystemf(bt_string file,
+												 const int line,
+												 bt_string func,
+												 bt_string fmt,
+												 ...)
 {
 	char cmd[BT_BUFSIZE];
 	va_list args;
 	va_start(args, fmt);
-	int needed = BT_VSNPRINTF(cmd, BT_BUFSIZE, fmt, args);
+	bt__xvsnprintf(cmd, file, line, func, fmt, args);
 	va_end(args);
-	BT_ASSERT(BT_EXIT_CONFIG, (needed >= 0 && (size_t)needed < BT_BUFSIZE),
-						"%s: '%s...' formatted string is too long, increase BT_BUFSIZE!",
-						__func__, cmd);
-	bt_xsystem(cmd);
-}
-
-BT_DEF int bt_systemf(bt_string fmt, ...)
-{
-	char cmd[BT_BUFSIZE];
-	va_list args;
-	va_start(args, fmt);
-	int needed = BT_VSNPRINTF(cmd, BT_BUFSIZE, fmt, args);
-	va_end(args);
-	BT_ASSERT(BT_EXIT_CONFIG, (needed >= 0 && (size_t)needed < BT_BUFSIZE),
-						"%s: '%s...' formatted string is too long, increase BT_BUFSIZE!",
-						__func__, cmd);
-	return bt_system(cmd);
+	bt__xsystem(file, line, func, cmd);
 }
 #endif	// BT_IMPLEMENTATION
 // Licensed under the LGPL3 or later versions of the LGPL license.
