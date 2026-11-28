@@ -60,6 +60,17 @@ BT_DEF int bt_system(bt_string cmd);
 /// bt_xsystemf(fmt, ...)
 #define bt_xsystemf(...) bt__xsystemf(__FILE__, __LINE__, __func__, __VA_ARGS__)
 
+#define BT_FIRST(...) BT__FIRST(__VA_ARGS__, 0)
+#define BT__FIRST(x, ...) x
+#define BT_REST(...) BT__REST(__VA_ARGS__, 0)
+#define BT__REST(x, ...) __VA_ARGS__
+
+/// rebuilds the file calling it, bt.c and all the changed inputs.
+/// bt_rebuild_urself(argv, ...)
+#define bt_rebuild_urself(...)                                            \
+	bt__rebuild_urself(__FILE__, __LINE__, __func__, BT_FIRST(__VA_ARGS__), \
+										 (const char* const[]){BT_REST(__VA_ARGS__)})
+
 /// use bt_systemf() instead.
 BT_DEF BT_PRINTF_FMT(4, 5) int bt__systemf(bt_string file,
 																					 const int line,
@@ -79,6 +90,13 @@ BT_DEF BT_PRINTF_FMT(4, 5) void bt__xsystemf(bt_string file,
 																						 bt_string func,
 																						 bt_string fmt,
 																						 ...);
+
+/// use bt_rebuild_urself() instead.
+BT_DEF void bt__rebuild_urself(bt_string file,
+															 const int line,
+															 bt_string func,
+															 char** argv,
+															 const char* const inputs[]);
 
 #ifdef BT_IMPLEMENTATION
 
@@ -206,11 +224,6 @@ BT_DEF BT_PRINTF_FMT(4, 5) void bt__xsystemf(bt_string file,
 			}                                \
 		} while (0)
 
-#	define BT_FIRST(...) BT__FIRST(__VA_ARGS__, 0)
-#	define BT__FIRST(x, ...) x
-#	define BT_REST(...) BT__REST(__VA_ARGS__, 0)
-#	define BT__REST(x, ...) __VA_ARGS__
-
 #	define BT_ARGS_ARRAY(type, ...) \
 		(type const[])                 \
 		{                              \
@@ -225,32 +238,6 @@ BT_DEF BT_PRINTF_FMT(4, 5) void bt__xsystemf(bt_string file,
 #	define BT_PARAM_STR_ARRAY(...)                    \
 		BT_ARGS_ARRAY_COUNTOF(const char*, __VA_ARGS__), \
 				BT_ARGS_ARRAY(const char*, __VA_ARGS__)
-
-/// BT_REST adds an extra 0 element at the end, we just do - 1.
-/// BT_REBUILD_URSELF(argv, ...)
-#	define BT_REBUILD_URSELF(...)                                             \
-		do                                                                       \
-		{                                                                        \
-			if (bt_needs_recompile(                                                \
-							(BT_FIRST(__VA_ARGS__))[0],                                    \
-							BT_ARGS_ARRAY_COUNTOF(const char*, bt__file(), __FILE__,       \
-																		BT_REST(__VA_ARGS__)) -                  \
-									1,                                                         \
-							BT_ARGS_ARRAY(const char*, bt__file(), __FILE__,               \
-														BT_REST(__VA_ARGS__))))                          \
-			{                                                                      \
-				bt_xsystemf(BT_CC " -ggdb -o %s %s", (BT_FIRST(__VA_ARGS__))[0],     \
-										__FILE__);                                               \
-				BT_EXECV((BT_FIRST(__VA_ARGS__))[0], (char**)BT_FIRST(__VA_ARGS__)); \
-				BT_HALT(BT_EXIT_OSERR, "failed to run the rebuilt executable: %s",   \
-								BT_STRERROR(BT_ERRNO));                                      \
-			}                                                                      \
-		} while (0)
-
-BT_DEF const char* bt__file(void)
-{
-	return __FILE__;
-}
 
 BT_DEF bool bt_needs_recompile(bt_string output,
 															 const size_t inputs_count,
@@ -370,6 +357,32 @@ BT_DEF void bt__xsystemf(bt_string file,
 	bt__xvsnprintf(cmd, file, line, func, fmt, args);
 	va_end(args);
 	bt__xsystem(file, line, func, cmd);
+}
+
+/// inputs must be terminated by a null pointer.
+BT_DEF void bt__rebuild_urself(bt_string file,
+															 const int line,
+															 bt_string func,
+															 char** argv,
+															 const char* const inputs[])
+{
+	size_t inputs_count = 0;
+
+	while (inputs[inputs_count])
+	{
+		++inputs_count;
+	}
+
+	if (!bt_needs_recompile(argv[0], 2, (const char* const[]){__FILE__, file}) &&
+			!bt_needs_recompile(argv[0], inputs_count, inputs))
+	{
+		return;
+	}
+
+	bt__xsystemf(file, line, func, BT_CC " -ggdb -o %s %s", argv[0], file);
+	BT_EXECV(argv[0], argv);
+	BT_HALT(BT_EXIT_OSERR, "%s:%d: %s: failed to run the rebuilt executable: %s",
+					file, line, func, BT_STRERROR(BT_ERRNO));
 }
 #endif	// BT_IMPLEMENTATION
 // Licensed under the LGPL3 or later versions of the LGPL license.
