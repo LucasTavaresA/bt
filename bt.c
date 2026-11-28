@@ -12,8 +12,23 @@
 #	endif
 #endif
 
+// already freestanding
+#include <stdarg.h>
+
 #ifndef BT_DEF
 #	define BT_DEF static inline
+#endif
+
+#ifndef BT_PRINTF_FMT
+#	if defined(__MINGW_PRINTF_FORMAT)
+#		define BT_PRINTF_FMT(fmt_index, args_index) \
+			__attribute__((format(__MINGW_PRINTF_FORMAT, fmt_index, args_index)))
+#	elif defined(__GNUC__) || defined(__clang__)
+#		define BT_PRINTF_FMT(fmt_index, args_index) \
+			__attribute__((format(printf, fmt_index, args_index)))
+#	else
+#		define BT_PRINTF_FMT(fmt_index, args_index)
+#	endif
 #endif
 
 /// just a immutable string
@@ -25,9 +40,23 @@ BT_DEF bool bt_needs_recompile(bt_string output,
 															 const size_t inputs_count,
 															 const char* const inputs[]);
 
-/// prints them runs a command with system().
-/// halts on non-zero exit status.
-BT_DEF void bt_run(bt_string cmd);
+/// prints then runs a command with system().
+/// returns system() status.
+BT_DEF int bt_system(bt_string cmd);
+
+/// creates a stack buffer, formats using vsnprintf() then runs with bt_system().
+/// halts if BT_BUFSIZE is too small.
+/// returns system() status.
+BT_DEF BT_PRINTF_FMT(1, 2) int bt_systemf(bt_string fmt, ...);
+
+/// prints then runs a command with system().
+/// halts if system() fails or on non-zero exit status.
+BT_DEF void bt_xsystem(bt_string cmd);
+
+/// creates a stack buffer, formats using vsnprintf() then runs with bt_xsystem().
+/// halts if BT_BUFSIZE is too small.
+/// halts if system() fails or on non-zero exit status.
+BT_DEF BT_PRINTF_FMT(1, 2) void bt_xsystemf(bt_string fmt, ...);
 
 #ifdef BT_IMPLEMENTATION
 
@@ -124,8 +153,8 @@ BT_DEF void bt_run(bt_string cmd);
 #		define BT_FPRINTF fprintf
 #	endif
 
-#	ifndef BT_SNPRINTF
-#		define BT_SNPRINTF snprintf
+#	ifndef BT_VSNPRINTF
+#		define BT_VSNPRINTF vsnprintf
 #	endif
 
 #	ifndef BT_FFLUSH
@@ -175,40 +204,6 @@ BT_DEF void bt_run(bt_string cmd);
 		BT_ARGS_ARRAY_COUNTOF(const char*, __VA_ARGS__), \
 				BT_ARGS_ARRAY(const char*, __VA_ARGS__)
 
-/// creates a stack buffer, formats using snprintf() then runs with system().
-/// halts if BT_BUFSIZE is too small.
-/// halts on non-zero exit status.
-/// BT_ERUNF(fmt, ...)
-#	define BT_ERUNF(...)                                                     \
-		do                                                                      \
-		{                                                                       \
-			char cmd[BT_BUFSIZE];                                                 \
-			int needed = BT_SNPRINTF(cmd, BT_BUFSIZE, __VA_ARGS__);               \
-			BT_ASSERT(                                                            \
-					BT_EXIT_CONFIG, (needed >= 0 && (size_t)needed < BT_BUFSIZE),     \
-					"%s: '%s...' formatted string is too long, increase BT_BUFSIZE!", \
-					__func__, cmd);                                                   \
-			bt_run(cmd);                                                          \
-		} while (0)
-
-/// creates a stack buffer, formats using snprintf() then runs with system().
-/// halts if BT_BUFSIZE is too small.
-/// does not halt if system() errors
-/// BT_RUNF(fmt, ...)
-#	define BT_RUNF(...)                                                      \
-		do                                                                      \
-		{                                                                       \
-			char cmd[BT_BUFSIZE];                                                 \
-			int needed = BT_SNPRINTF(cmd, BT_BUFSIZE, __VA_ARGS__);               \
-			BT_ASSERT(                                                            \
-					BT_EXIT_CONFIG, (needed >= 0 && (size_t)needed < BT_BUFSIZE),     \
-					"%s: '%s...' formatted string is too long, increase BT_BUFSIZE!", \
-					__func__, cmd);                                                   \
-			BT_FPRINTF(BT_STDOUT, " %s\n", cmd);                                  \
-			BT_FFLUSH(BT_STDOUT);                                                 \
-			BT_SYSTEM(cmd);                                                       \
-		} while (0)
-
 /// BT_REST adds an extra 0 element at the end, we just do - 1.
 /// BT_REBUILD_URSELF(argv, ...)
 #	define BT_REBUILD_URSELF(...)                                             \
@@ -222,8 +217,8 @@ BT_DEF void bt_run(bt_string cmd);
 							BT_ARGS_ARRAY(const char*, bt__file(), __FILE__,               \
 														BT_REST(__VA_ARGS__))))                          \
 			{                                                                      \
-				BT_ERUNF(BT_CC " -ggdb -o %s %s", (BT_FIRST(__VA_ARGS__))[0],        \
-								 __FILE__);                                                  \
+				bt_xsystemf(BT_CC " -ggdb -o %s %s", (BT_FIRST(__VA_ARGS__))[0],     \
+										__FILE__);                                               \
 				BT_EXECV((BT_FIRST(__VA_ARGS__))[0], (char**)BT_FIRST(__VA_ARGS__)); \
 				BT_HALT(BT_EXIT_OSERR, "failed to run the rebuilt executable: %s",   \
 								BT_STRERROR(BT_ERRNO));                                      \
@@ -275,11 +270,16 @@ BT_DEF bool bt_needs_recompile(bt_string output,
 	return false;
 }
 
-BT_DEF void bt_run(bt_string cmd)
+BT_DEF int bt_system(bt_string cmd)
 {
 	BT_FPRINTF(BT_STDOUT, " %s\n", cmd);
 	BT_FFLUSH(BT_STDOUT);
-	int status = BT_SYSTEM(cmd);
+	return BT_SYSTEM(cmd);
+}
+
+BT_DEF void bt_xsystem(bt_string cmd)
+{
+	int status = bt_system(cmd);
 
 	// https://pubs.opengroup.org/onlinepubs/9799919799/
 	if (status == -1)
@@ -291,6 +291,32 @@ BT_DEF void bt_run(bt_string cmd)
 	{
 		BT_HALT(BT_SYSTEM_EXIT_CODE(status), "command '%s' failed", cmd);
 	}
+}
+
+BT_DEF void bt_xsystemf(bt_string fmt, ...)
+{
+	char cmd[BT_BUFSIZE];
+	va_list args;
+	va_start(args, fmt);
+	int needed = BT_VSNPRINTF(cmd, BT_BUFSIZE, fmt, args);
+	va_end(args);
+	BT_ASSERT(BT_EXIT_CONFIG, (needed >= 0 && (size_t)needed < BT_BUFSIZE),
+						"%s: '%s...' formatted string is too long, increase BT_BUFSIZE!",
+						__func__, cmd);
+	bt_xsystem(cmd);
+}
+
+BT_DEF int bt_systemf(bt_string fmt, ...)
+{
+	char cmd[BT_BUFSIZE];
+	va_list args;
+	va_start(args, fmt);
+	int needed = BT_VSNPRINTF(cmd, BT_BUFSIZE, fmt, args);
+	va_end(args);
+	BT_ASSERT(BT_EXIT_CONFIG, (needed >= 0 && (size_t)needed < BT_BUFSIZE),
+						"%s: '%s...' formatted string is too long, increase BT_BUFSIZE!",
+						__func__, cmd);
+	return bt_system(cmd);
 }
 #endif	// BT_IMPLEMENTATION
 // Licensed under the LGPL3 or later versions of the LGPL license.
