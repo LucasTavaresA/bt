@@ -3,7 +3,6 @@
 #	include <stdio.h>
 #	include <stdlib.h>
 #	include <string.h>
-#	include <stdbool.h>
 #	include <sys/stat.h>
 #	include <time.h>
 #	include <unistd.h>
@@ -14,6 +13,8 @@
 
 // already freestanding
 #include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
 
 #ifndef BT_DEF
 #	define BT_DEF static inline
@@ -162,6 +163,10 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 #		define BT_ST_MTIME st_mtime
 #	endif
 
+#	ifndef BT_TIME_T
+#		define BT_TIME_T time_t
+#	endif
+
 #	ifndef BT_SYSTEM
 #		define BT_SYSTEM system
 #	endif
@@ -249,7 +254,7 @@ BT_DEF bool bt_needs_recompile(bt_string output,
 						BT_STRERROR(BT_ERRNO));
 	}
 
-	time_t output_time = st.BT_ST_MTIME;
+	BT_TIME_T output_time = st.BT_ST_MTIME;
 
 	for (size_t i = 0; i < inputs_count; ++i)
 	{
@@ -259,7 +264,7 @@ BT_DEF bool bt_needs_recompile(bt_string output,
 							BT_STRERROR(BT_ERRNO));
 		}
 
-		time_t input_time = st.BT_ST_MTIME;
+		BT_TIME_T input_time = st.BT_ST_MTIME;
 
 		if (input_time > output_time)
 		{
