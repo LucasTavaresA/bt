@@ -41,9 +41,9 @@ typedef const char* const bt_string;
 
 /// given an output and the inputs, checks if output needs to recompile.
 /// halts if the stat() of any files fails, https://pubs.opengroup.org/onlinepubs/009696799/functions/stat.html.
-BT_DEF bool bt_needs_recompile(bt_string output,
-															 const size_t inputs_count,
-															 const char* const inputs[]);
+/// bt_needs_recompile(output, inputs_count, inputs)
+#define bt_needs_recompile(...) \
+	bt__needs_recompile(__FILE__, __LINE__, __func__, __VA_ARGS__)
 
 /// prints then runs a command with system().
 /// returns system() status.
@@ -75,6 +75,14 @@ BT_DEF int bt_system(bt_string cmd);
 #define bt_rebuild_urself(...)                                            \
 	bt__rebuild_urself(__FILE__, __LINE__, __func__, BT_FIRST(__VA_ARGS__), \
 										 (const char* const[]){BT_REST(__VA_ARGS__)})
+
+/// use bt_needs_recompile() instead.
+BT_DEF bool bt__needs_recompile(bt_string file,
+																const int line,
+																bt_string func,
+																bt_string output,
+																const size_t inputs_count,
+																const char* const inputs[]);
 
 /// use bt_systemf() instead.
 BT_DEF BT_PRINTF_FMT(4, 5) int bt__systemf(bt_string file,
@@ -262,9 +270,12 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 		BT_COUNTOF(((const char* const[]){__VA_ARGS__})), \
 				((const char* const[]){__VA_ARGS__})
 
-BT_DEF bool bt_needs_recompile(bt_string output,
-															 const size_t inputs_count,
-															 const char* const inputs[])
+BT_DEF bool bt__needs_recompile(bt_string file,
+																const int line,
+																bt_string func,
+																bt_string output,
+																const size_t inputs_count,
+																const char* const inputs[])
 {
 	struct BT_STAT st = {0};
 
@@ -276,8 +287,8 @@ BT_DEF bool bt_needs_recompile(bt_string output,
 			return true;
 		}
 
-		BT_HALT(BT_EXIT_IOERR, "could not stat(%s): %s!", output,
-						BT_STRERROR(BT_ERRNO));
+		BT_HALT(BT_EXIT_IOERR, "%s:%d: %s: could not stat(%s): %s!", file, line,
+						func, output, BT_STRERROR(BT_ERRNO));
 	}
 
 	BT_TIME_T output_time = st.BT_ST_MTIME;
@@ -286,8 +297,8 @@ BT_DEF bool bt_needs_recompile(bt_string output,
 	{
 		if (BT_STAT(inputs[i], &st) < 0)
 		{
-			BT_HALT(BT_EXIT_NOINPUT, "could not stat(%s): %s!", inputs[i],
-							BT_STRERROR(BT_ERRNO));
+			BT_HALT(BT_EXIT_NOINPUT, "%s:%d: %s: could not stat(%s): %s!", file, line,
+							func, inputs[i], BT_STRERROR(BT_ERRNO));
 		}
 
 		BT_TIME_T input_time = st.BT_ST_MTIME;
@@ -396,8 +407,9 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 		++inputs_count;
 	}
 
-	if (!bt_needs_recompile(argv[0], 2, (const char* const[]){__FILE__, file}) &&
-			!bt_needs_recompile(argv[0], inputs_count, inputs))
+	if (!bt__needs_recompile(file, line, func, argv[0], 2,
+													 (const char* const[]){__FILE__, file}) &&
+			!bt__needs_recompile(file, line, func, argv[0], inputs_count, inputs))
 	{
 		return;
 	}
