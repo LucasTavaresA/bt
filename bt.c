@@ -5,7 +5,11 @@
 #	include <string.h>
 #	include <sys/stat.h>
 #	include <time.h>
-#	include <unistd.h>
+#	if defined(_MSC_VER)
+#		include <process.h>
+#	else
+#		include <unistd.h>
+#	endif
 #	ifndef _WIN32
 #		include <sys/wait.h>
 #	endif
@@ -158,7 +162,11 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 #	endif
 
 #	ifndef BT_STAT
-#		define BT_STAT stat
+#		if defined(_MSC_VER)
+#			define BT_STAT _stat
+#		else
+#			define BT_STAT stat
+#		endif
 #	endif
 
 #	ifndef BT_ERRNO
@@ -186,7 +194,11 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 #	endif
 
 #	ifndef BT_EXECV
-#		define BT_EXECV execv
+#		if defined(_MSC_VER)
+#			define BT_EXECV(path, argv) _execv(path, (const char* const*)(argv))
+#		else
+#			define BT_EXECV execv
+#		endif
 #	endif
 
 #	ifndef BT_SYSTEM_EXIT_CODE
