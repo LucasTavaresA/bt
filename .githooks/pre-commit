@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 if ! git clang-format --diff; then
 	printf "you forgot to run clang-format!\n"
