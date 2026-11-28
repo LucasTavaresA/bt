@@ -224,20 +224,12 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 			}                                \
 		} while (0)
 
-#	define BT_ARGS_ARRAY(type, ...) \
-		(type const[])                 \
-		{                              \
-			__VA_ARGS__                  \
-		}
-
-#	define BT_ARGS_ARRAY_COUNTOF(type, ...) \
-		BT_COUNTOF(((type const[]){__VA_ARGS__}))
-
 #	define BT_COUNTOF(x) (sizeof(x) / sizeof(*(x)))
 
-#	define BT_PARAM_STR_ARRAY(...)                    \
-		BT_ARGS_ARRAY_COUNTOF(const char*, __VA_ARGS__), \
-				BT_ARGS_ARRAY(const char*, __VA_ARGS__)
+/// BT_PARAM_STR_ARRAY(input, ...)
+#	define BT_PARAM_STR_ARRAY(...)                     \
+		BT_COUNTOF(((const char* const[]){__VA_ARGS__})), \
+				((const char* const[]){__VA_ARGS__})
 
 BT_DEF bool bt_needs_recompile(bt_string output,
 															 const size_t inputs_count,
