@@ -21,7 +21,7 @@
 #include <stddef.h>
 
 #ifndef BT_DEF
-#	define BT_DEF static inline
+#	define BT_DEF extern
 #endif
 
 #ifndef BT_PRINTF_FMT
