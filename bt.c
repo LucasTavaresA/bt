@@ -107,12 +107,12 @@ BT_DEF void bt__rebuild_urself(bt_string file,
 
 #	ifndef BT_CC
 #		if defined(_WIN32)
-#			if defined(__GNUC__)
-#				define BT_CC "cc"
-#			elif defined(__clang__)
+#			if defined(__clang__)
 #				define BT_CC "clang"
 #			elif defined(_MSC_VER)
 #				define BT_CC "cl.exe"
+#			else
+#				define BT_CC "cc"
 #			endif
 #		else
 #			define BT_CC "cc"
